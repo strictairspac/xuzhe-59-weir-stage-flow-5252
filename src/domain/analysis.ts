@@ -1,4 +1,4 @@
-import type { Item, Parameters, Result } from '../core/types'
+import type { Item, Parameters, Result, Segment } from '../core/types'
 
 const number = (value: string | number | undefined, fallback: number, min: number, max: number) => {
   const parsed = Number(value)
@@ -33,6 +33,7 @@ export function evaluate(items: Item[], parameters: Parameters): Result {
   let highVolume = 0
   let sections = 0
   let omitted = 0
+  const segments: Segment[] = []
   const findings = evaluated.map((row, index) => {
     const previous = evaluated[index - 1]
     const gap = previous ? row.minute - previous.minute : 0
@@ -41,10 +42,13 @@ export function evaluate(items: Item[], parameters: Parameters): Result {
     if (include) {
       const averageSeconds = gap * 30
       const liters = averageSeconds * (previous.flow + row.flow)
+      const low = averageSeconds * (previous.low + row.low)
+      const high = averageSeconds * (previous.high + row.high)
       volume += liters
-      lowVolume += averageSeconds * (previous.low + row.low)
-      highVolume += averageSeconds * (previous.high + row.high)
+      lowVolume += low
+      highVolume += high
       sections += 1
+      segments.push({ start: previous.minute, end: row.minute, liters, low, high })
       segment = `此段 ${format(liters)} L。`
     } else if (previous) {
       omitted += 1
@@ -68,6 +72,7 @@ export function evaluate(items: Item[], parameters: Parameters): Result {
       {label: '峰值流量', value: `${format(Math.max(0, ...evaluated.filter(row => !row.reason).map(row => row.flow)))} L/s`, detail: '仅比较处于率定范围内的读数'},
     ],
     findings,
+    segments,
     plot: {
       title: '各时点流量与误差上界',
       unit: 'L/s',
